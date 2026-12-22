@@ -21,6 +21,8 @@ public:
 
     std::function<void (int)> onZoomChosen;
     juce::ComboBox& getZoomMenu() { return zoomMenu; }
+    juce::ComboBox& getPresetMenu() { return presetMenu; }
+    juce::ComboBox& getScaleMenu() { return scaleMenu; }
 
     // For the check program.
     juce::Component& getBackdrop() { return backdrop; }
@@ -44,7 +46,9 @@ private:
     SyLookAndFeel lnf;
     Layer backdrop, live;
 
-    juce::ComboBox zoomMenu;
+    juce::ComboBox zoomMenu, presetMenu, scaleMenu;
+    std::unique_ptr<juce::ParameterAttachment> scaleAttachment;
+    juce::Random random;
     std::vector<std::unique_ptr<juce::ComboBox>> menus;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> menuAttachments;
     std::vector<std::unique_ptr<juce::Component>> controls;
@@ -53,6 +57,8 @@ private:
 
     void timerCallback() override;
     void applyDimming();
+    int dimState() const;
+    void showMenus();                                   // what the Preset and Scale menus say
     void paintBackdrop (juce::Graphics&);
     void paintLive (juce::Graphics&);
     void menu (const char* id, int right, int centreY, int width);

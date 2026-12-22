@@ -72,11 +72,31 @@ private:
     juce::ParameterAttachment attachment;
 };
 
+// A button that does one thing when clicked (Randomize).
+class SyActionButton : public juce::Component
+{
+public:
+    explicit SyActionButton (juce::String text) : label (std::move (text)) {}
+    std::function<void()> onClick;
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override { down = true; repaint(); }
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        const bool click = down && getLocalBounds().contains (e.getPosition());
+        down = false;
+        repaint();
+        if (click && onClick) onClick();
+    }
+private:
+    juce::String label;
+    bool down = false;
+};
+
 // A number: drag up or down, turn the mouse wheel, or double-click and type.
 class SyNumberBox : public juce::Component
 {
 public:
-    explicit SyNumberBox (juce::RangedAudioParameter&);
+    explicit SyNumberBox (juce::RangedAudioParameter&, juce::String suffix = {});
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
@@ -86,6 +106,7 @@ public:
     int getValue() const { return value; }
     void setValue (int v);                          // one complete change, as a click makes it
 private:
+    juce::String suffix;
     int lo, hi, value = 0, dragStart = 0;
     bool dragging = false;
     float wheel = 0.0f;

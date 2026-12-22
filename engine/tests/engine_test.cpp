@@ -6,12 +6,16 @@
 //   5. Pitches: scales, range, inverted, gates. Note lengths, tie and repeat.
 //   6. Jump Now, held jumps, directions from a ratio.
 //   7. Stop, jumps, cycles, count-in, and a stuck-note fuzz.
+//   8. Added in 0.2.0: with the new controls at their defaults it plays exactly as 0.1.0 did; the 28 scales; Reset;
+//      Clock Chance; the presets.
 
 #include "yard/Engine.h"
+#include "yard/Presets.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <limits>
 #include <map>
@@ -19,6 +23,8 @@
 #include <set>
 #include <string>
 #include <vector>
+
+#include "same_as_0_1_0.h"
 
 using namespace yard;
 
@@ -54,7 +60,7 @@ struct Host final : Sink
     {
         b.numSamples = n;
         engine.process (s, b, *this);
-        b.jumpPressed[0] = b.jumpPressed[1] = false;
+        b.jumpPressed[0] = b.jumpPressed[1] = b.resetPressed = false;
         clock += n;
         if (b.playing && n > 0)
         {
@@ -72,6 +78,8 @@ struct Host final : Sink
 
 static Settings gates() { Settings s; s.send = kSendGates; return s; }
 static int ratioIndex (const char* name) { for (int i = 0; i < kNumRatios; ++i) if (std::string (name) == kRatioNames[i]) return i; std::abort(); }
+
+static const std::string kChancePin = "0001011011010010010001100000010111100000110011111011100110011001";
 
 static std::string list (const std::vector<int>& v) { std::string s; for (int x : v) s += std::to_string (x) + " "; return s; }
 
@@ -214,6 +222,10 @@ static Settings randomSettings (std::mt19937& rng)
     s.send = pick (0, 1); s.inverted = pick (0, 1) != 0; s.lowest = pick (12, 84); s.octaves = pick (1, 5); s.key = pick (0, 11);
     s.scale = pick (0, kNumScales - 1); s.length = pick (0, 4); s.velocity = pick (1, 127); s.sameStep = pick (0, 1);
     s.base = pick (0, 3); s.start = pick (0, 1); s.jumpRule = pick (0, 1);
+    s.scale28 = pick (0, 1) == 0 ? 0 : pick (1, kNumScales28);
+    s.reset = pick (0, 2) == 0 ? pick (1, 11) : 0;
+    for (int a = 0; a < 2; ++a) s.chance[a] = pick (0, 1) == 0 ? 100 : pick (0, 100);
+    s.seed = pick (1, 999);
     return s;
 }
 
@@ -288,6 +300,7 @@ static void testStarts()
         {
             t.clock[a] = (int) (rng() % 15); t.direction[a] = (int) (rng() % 17); t.jump[a] = (int) (rng() % 16);
         }
+        t.reset = run % 2 == 0 ? (int) (rng() % 16) : 0;
         Grid slowly;
         for (long long n = 1; n <= 3000; ++n)
         {
@@ -467,6 +480,7 @@ static void testTransport()
             if (pick (0, 200) == 0) h.engine.reset();
             if (pick (0, 200) == 0) h.engine.bypass (h);
             for (int a = 0; a < 2; ++a) { h.b.jumpPressed[a] = pick (0, 10) == 0; h.b.jumpHeld[a] = pick (0, 5) == 0; }
+            h.b.resetPressed = pick (0, 15) == 0;
             h.run (s, pick (0, 20) == 0 ? pick (0, 2) : pick (1, 4096));
         }
         h.b.playing = false; h.run (s, 64);
@@ -481,6 +495,162 @@ static void testTransport()
     h.b.ppq = 9.0e7; h.b.numSamples = 512; h.engine.process (s, h.b, h);
 }
 
+// ------------------------------------------------------------------------------------------------ 8. added in 0.2.0
+
+static void testSameAsBefore()
+{
+    int same = 0;
+    for (int i = 0; i < same010::kRuns; ++i)
+    {
+        const bool ok = same010::run (i) == kSame010[i];
+        same += ok ? 1 : 0;
+        CHECK (ok, "setting %d plays differently from 0.1.0", i);
+    }
+    std::printf ("::notice title=engine 0.1.0::%d of %d settings play exactly as 0.1.0 did\n", same, same010::kRuns);
+}
+
+static void testScales28()
+{
+    // written out a second time, from the usual definitions
+    const std::vector<int> want[28] = {
+        { 0,2,4,5,7,9,11 }, { 0,2,3,5,7,9,10 }, { 0,1,3,5,7,8,10 }, { 0,2,4,6,7,9,11 }, { 0,2,4,5,7,9,10 }, { 0,2,3,5,7,8,10 },
+        { 0,1,3,5,6,8,10 }, { 0,2,3,5,7,8,11 }, { 0,2,3,5,7,9,11 }, { 0,2,4,5,7,8,11 }, { 0,2,3,6,7,8,11 }, { 0,1,4,5,7,8,10 },
+        { 0,1,4,5,7,8,11 }, { 0,1,3,5,7,8,11 }, { 0,1,3,5,7,9,11 }, { 0,1,4,6,8,10,11 }, { 0,2,4,7,9 }, { 0,3,5,7,10 },
+        { 0,3,5,6,7,10 }, { 0,2,3,7,8 }, { 0,1,5,7,10 }, { 0,2,3,7,9 }, { 0,1,5,6,10 }, { 0,2,4,6,8,10 },
+        { 0,2,3,5,6,8,9,11 }, { 0,1,3,4,6,7,9,10 }, { 0,2,4,6,9,10 }, { 0,1,2,3,4,5,6,7,8,9,10,11 } };
+    Settings s;
+    for (int scale = 1; scale <= kNumScales28; ++scale)
+        for (int key = 0; key < 12; ++key)
+        {
+            s.scale28 = scale; s.key = key; s.scale = (scale + key) % kNumScales;      // the old menu no longer counts
+            std::set<int> found;
+            for (int v = 0; v <= kPitchMax; ++v)
+            {
+                s.pitch[0] = v; s.lowest = 36; s.octaves = 5;
+                found.insert ((stepNote (s, 0) - key + 120) % 12);
+            }
+            CHECK (std::vector<int> (found.begin(), found.end()) == want[scale - 1], "%s in key %d", kScales28[scale - 1].name, key);
+        }
+    // each of the old 12 is in the list and sounds the same
+    for (int old = 0; old < kNumScales; ++old)
+        for (int key = 0; key < 12; ++key)
+            for (int v = 0; v <= kPitchMax; ++v)
+            {
+                Settings a; a.scale = old; a.key = key; a.pitch[0] = v; a.octaves = 5;
+                Settings b = a; b.scale = 0; b.scale28 = kOldScaleIn28[old];
+                CHECK (stepNote (a, 0) == stepNote (b, 0), "old scale %s", kScaleNames[old]);
+            }
+}
+
+static void testReset()
+{
+    Settings s; s.reset = kJumpRatios + ratioIndex ("/8");
+    expect ("H /1, V /4, reset /8", order (s, 17), { 1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 6, 7, 8, 1, 2 });
+    s.reset = kJumpRatios + ratioIndex ("/5"); s.clock[1] = ratioIndex ("/3");
+    expect ("H /1, V /3, reset /5", order (s, 11), { 1, 2, 3, 8, 5, 1, 6, 7, 8, 9, 1, 2 });
+    // reset wins over a jump and a held jump at the same moment
+    s = Settings(); s.reset = kJumpRatios + ratioIndex ("/7"); s.jump[0] = kJumpRatios + ratioIndex ("/7");
+    CHECK (positionAt (s, 28) == Grid(), "reset after the jump");
+    s.jumpLength[0] = kJumpHold;
+    CHECK (positionAt (s, 28) == Grid(), "reset after a held jump");
+
+    // Reset Now
+    Settings t = gates();
+    Host h; h.play (t, 1.3);                                        // step 6
+    h.b.resetPressed = true;
+    h.run (t, 64);
+    CHECK (h.visited.back() == 1, "Reset Now: step %d", h.visited.back());
+    h.play (t, 0.2, 64);
+    CHECK (h.visited.back() == 2, "and on from there: %d", h.visited.back());
+    h.b.resetPressed = true; h.b.jumpPressed[0] = true;
+    h.run (t, 64);
+    CHECK (h.visited.back() == 1, "Reset after Jump: %d", h.visited.back());
+    // on step 1 already: Tie carries on, Repeat strikes again
+    for (int same : { kTie, kRepeat })
+    {
+        Settings u = gates(); u.sameStep = same;
+        Host k; k.play (u, 0.1);
+        const size_t before = k.visited.size();
+        k.b.resetPressed = true; k.run (u, 64);
+        CHECK (k.visited.size() == before + (same == kRepeat ? 1 : 0), "reset on step 1, same step %d", same);
+    }
+    // while stopped or counting in it does nothing
+    Host c; c.b.ppq = -2.0; c.b.playing = true; c.b.resetPressed = true; c.run (t, 64);
+    CHECK (c.events.empty(), "count-in");
+}
+
+static void testChance()
+{
+    Settings s;
+    for (int chance : { 0, 1, 25, 50, 75, 99, 100 })
+    {
+        s.chance[0] = chance;
+        int passed = 0;
+        for (long long n = 1; n <= 100000; ++n) passed += chancePasses (s, 0, n * 4) ? 1 : 0;
+        CHECK (std::abs (passed / 1000.0 - chance) < 1.0, "%d%%: %d of 100000", chance, passed);
+        CHECK (chancePasses (s, 1, 4), "the other axis is at 100");
+    }
+    // a higher chance keeps every tick a lower one let through; another seed or axis misses other ticks
+    Settings low = s, high = s, seed = s;
+    low.chance[0] = low.chance[1] = 40; high.chance[0] = high.chance[1] = 70; seed = low; seed.seed = 2;
+    int lost = 0, seedDiffers = 0, axisDiffers = 0;
+    for (long long n = 1; n <= 5000; ++n)
+    {
+        lost += chancePasses (low, 0, n) && ! chancePasses (high, 0, n) ? 1 : 0;
+        seedDiffers += chancePasses (low, 0, n) != chancePasses (seed, 0, n) ? 1 : 0;
+        axisDiffers += chancePasses (low, 0, n) != chancePasses (low, 1, n) ? 1 : 0;
+    }
+    CHECK (lost == 0 && seedDiffers > 1500 && axisDiffers > 1500, "%d %d %d", lost, seedDiffers, axisDiffers);
+    // fixed for good: these are the ticks seed 1 lets through at 50 %. Saved projects rely on them.
+    Settings half; half.chance[0] = half.chance[1] = 50;
+    std::string first;
+    for (int a = 0; a < 2; ++a) for (int n = 1; n <= 32; ++n) first += chancePasses (half, a, n * 4) ? '1' : '0';
+    std::printf ("::notice title=engine chance::seed 1 at 50 per cent: %s\n", first.c_str());
+    CHECK (first == kChancePin, "the chance pattern changed: %s", first.c_str());
+
+    // at 0 % on both nothing moves; a missed clock does not strike the step again, even with Repeat
+    Settings none = gates(); none.chance[0] = none.chance[1] = 0; none.sameStep = kRepeat;
+    Host h; h.play (none, 8.0);
+    CHECK (h.visited == (std::vector<int> { 1 }), "0 %%: %s", list (h.visited).c_str());
+    // a half-missed pattern is the same every time Play starts, and differs from the full one
+    Settings some = gates(); some.chance[0] = 60; some.seed = 5;
+    Host a, b, c; a.play (some, 8.0, 512); b.play (some, 8.0, 97); c.play (gates(), 8.0);
+    CHECK (a.visited == b.visited && a.visited != c.visited, "repeats");
+    std::printf ("%-46s %s\n", "H /1 chance 60 (seed 5), V /4", list (std::vector<int> (a.visited.begin(), a.visited.begin() + 16)).c_str());
+}
+
+static void testPresets()
+{
+    std::set<std::string> names, patterns;
+    for (int i = 0; i < presets::kNumPresets; ++i)
+    {
+        const Settings s = presets::get (i);
+        names.insert (presets::name (i));
+        CHECK (presets::matches (s, i), "%s matches itself", presets::name (i));
+        const Settings d;
+        CHECK (s.key == d.key && s.scale == d.scale && s.scale28 == d.scale28 && s.lowest == d.lowest
+               && s.velocity == d.velocity && s.start == d.start, "%s touches the player's set-up", presets::name (i));
+        for (int n = 0; n < 16; ++n) CHECK (s.pitch[n] >= 0 && s.pitch[n] <= kPitchMax, "%s pitch", presets::name (i));
+        Host h; h.play (s, 16.0);
+        std::set<int> notes;
+        std::string pattern;
+        for (auto& e : h.events) if (e.on) { notes.insert (e.pitch); pattern += std::to_string (e.sample) + ":" + std::to_string (e.pitch) + " "; }
+        patterns.insert (pattern);
+        CHECK (notes.size() >= 3 && pattern.size() > 100, "%s: %zu different notes", presets::name (i), notes.size());
+        std::printf ("  preset %-18s %2zu notes used; steps:", presets::name (i), notes.size());
+        Settings g = s; g.send = kSendGates;
+        Host order16; order16.play (g, 16.0);
+        for (size_t k = 0; k < 20 && k < order16.visited.size(); ++k) std::printf (" %d", order16.visited[k]);
+        std::printf ("\n");
+        Settings other = s; other.key = 3; other.scale28 = 4; other.lowest = 60; other.velocity = 1; other.start = kRestart;
+        CHECK (presets::matches (other, i), "the player's set-up is not an edit");
+        other.pitch[5] ^= 1;
+        CHECK (! presets::matches (other, i), "a turned knob is an edit");
+    }
+    CHECK ((int) names.size() == presets::kNumPresets && (int) patterns.size() == presets::kNumPresets, "all different");
+    CHECK (std::string (presets::name (0)) == "Init" && presets::matches (Settings(), 0), "Init is the defaults");
+}
+
 int main()
 {
     testChips();
@@ -490,6 +660,11 @@ int main()
     testNotes();
     testJumps();
     testTransport();
+    testSameAsBefore();
+    testScales28();
+    testReset();
+    testChance();
+    testPresets();
     std::printf ("engine tests: %d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

@@ -71,6 +71,19 @@ Layout createLayout()
     addChoice (l, base, "/1 Equals", { "1/4", "1/8", "1/16", "1/32" }, d.base);
     addChoice (l, start, "Start", { "Follow song", "Restart" }, d.start);
     addChoice (l, jumpRule, "Jump Rule", { "As wired", "As described" }, d.jumpRule);
+
+    // added in 0.2.0: version hint 2, so Logic keeps the earlier controls where they were
+    juce::StringArray scales28 { "Old Scale menu" }, resets { "Off" };
+    for (const auto& s : yard::kScales28) scales28.add (s.name);
+    resets.addArray (ratios);
+    l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { scale28, 2 }, "Scale 28", scales28, d.scale28));
+    l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { resetEvery, 2 }, "Reset", resets, d.reset));
+    l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { resetButton, 2 }, "Reset Now", false));
+    for (int a = 0; a < 2; ++a)
+        l.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { chanceIds[a], 2 }, axis[a] + "Chance", 0, 100, d.chance[a],
+                   IntAttributes().withStringFromValueFunction ([] (int v, int) { return juce::String (v) + "%"; })
+                                  .withValueFromStringFunction ([] (const juce::String& s) { return juce::jlimit (0, 100, s.getIntValue()); })));
+    l.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { seed, 2 }, "Chance Seed", 1, kSeedMax, d.seed));
     return l;
 }
 
@@ -86,6 +99,8 @@ Reader::Reader (juce::AudioProcessorValueTreeState& s)
     sendV = at (send); cvV = at (cv); lowestV = at (lowest); rangeV = at (range); keyV = at (key); scaleV = at (scale);
     lengthV = at (length); velocityV = at (velocity); sameStepV = at (sameStep); baseV = at (base); startV = at (start);
     jumpRuleV = at (jumpRule);
+    scale28V = at (scale28); resetV = at (resetEvery); resetNowV = at (resetButton); seedV = at (seed);
+    for (int a = 0; a < 2; ++a) chance[a] = at (chanceIds[a]);
 }
 
 yard::Settings Reader::read() const
@@ -100,6 +115,8 @@ yard::Settings Reader::read() const
     s.send = v (sendV); s.inverted = v (cvV) != 0; s.lowest = v (lowestV); s.octaves = v (rangeV) + 1; s.key = v (keyV);
     s.scale = v (scaleV); s.length = v (lengthV); s.velocity = v (velocityV); s.sameStep = v (sameStepV); s.base = v (baseV);
     s.start = v (startV); s.jumpRule = v (jumpRuleV);
+    s.scale28 = v (scale28V); s.reset = v (resetV); s.seed = v (seedV);
+    for (int a = 0; a < 2; ++a) s.chance[a] = v (chance[a]);
     return s;
 }
 }

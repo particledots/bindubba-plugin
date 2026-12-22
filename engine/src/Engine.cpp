@@ -25,7 +25,8 @@ namespace yard
         if (s.inverted) value = kPitchMax - value;                  // mirrored inside the range
         const int semis = (value * span + kPitchMax / 2) / kPitchMax;
         const int note = clamp (s.lowest + semis, 0, 127);
-        const int bits = kScaleBits[clamp (s.scale, 0, kNumScales - 1)];
+        const int bits = s.scale28 > 0 ? kScales28[clamp (s.scale28, 1, kNumScales28) - 1].bits
+                                       : kScaleBits[clamp (s.scale, 0, kNumScales - 1)];
         for (int d = 0; d < 12; ++d)                                // the nearest note of the scale, the lower one if equal
             for (const int n : { note - d, note + d })
                 if (n >= 0 && n <= 127 && (bits & (1 << ((n - s.key + 120) % 12))) != 0) return n;
@@ -34,13 +35,25 @@ namespace yard
 
     static int ratio (int index) { return kRatio4[clamp (index, 0, kNumRatios - 1)]; }
 
+    bool chancePasses (const Settings& s, int axis, long long tick)
+    {
+        if (s.chance[axis] >= 100) return true;
+        // a fixed mixing function (SplitMix64), so every Mac misses the same ticks
+        std::uint64_t x = ((std::uint64_t) (unsigned) s.seed << 40) ^ ((std::uint64_t) axis << 36) ^ (std::uint64_t) tick;
+        x += 0x9e3779b97f4a7c15ull;
+        x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
+        x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
+        x ^= x >> 31;
+        return (int) (x % 100u) < s.chance[axis];
+    }
+
     // What reaches the two counters at one moment.
     struct Moment
     {
-        bool clock[2], reverse[2], jump[2], held[2];
+        bool clock[2], reverse[2], jump[2], held[2], reset;
     };
 
-    // The clocks first, then the jumps, horizontal first. A held jump makes its counter ignore the clock.
+    // The clocks first, then the jumps, horizontal first, then Reset. A held jump makes its counter ignore the clock.
     static bool apply (Grid& grid, const Moment& m, int rule)
     {
         const Grid before = grid;
@@ -52,6 +65,7 @@ namespace yard
         }
         for (int a = 0; a < 2; ++a)
             if (m.jump[a] || m.held[a]) grid.jump (a, rule);
+        if (m.reset) { grid = Grid(); happened = true; }
         return happened || ! (grid == before);
     }
 
@@ -60,7 +74,7 @@ namespace yard
         Moment m;
         for (int a = 0; a < 2; ++a)
         {
-            m.clock[a] = tick % ratio (s.clock[a]) == 0;
+            m.clock[a] = tick % ratio (s.clock[a]) == 0 && chancePasses (s, a, tick);
             m.reverse[a] = s.direction[a] == kReverse;
             if (s.direction[a] >= kDirectionRatios)
             {
@@ -77,6 +91,7 @@ namespace yard
                 else m.jump[a] = phase == 0;
             }
         }
+        m.reset = s.reset != kJumpOff && tick % ratio (s.reset - kJumpRatios) == 0;
         return apply (grid, m, s.jumpRule);
     }
 
@@ -97,8 +112,10 @@ namespace yard
             int period = 0, at = 0;                                 // in pairs of ticks
             bool wrapped = false;                                   // at least one whole period has gone by
             void move() { if (++at >= period) { at = 0; wrapped = true; } }
-        } clock[2], direction[2], jump[2];
+        } clock[2], direction[2], jump[2], reset;
         bool usesDirection[2], usesJump[2];
+        const bool usesReset = s.reset != kJumpOff;
+        if (usesReset) reset.period = ratio (s.reset - kJumpRatios) / 2;
         Moment m;
         for (int a = 0; a < 2; ++a)
         {
@@ -110,12 +127,13 @@ namespace yard
             m.reverse[a] = s.direction[a] == kReverse;
             m.jump[a] = m.held[a] = false;
         }
+        m.reset = false;
         for (int i = 0; i < steps; ++i)
         {
             for (int a = 0; a < 2; ++a)
             {
                 clock[a].move();
-                m.clock[a] = clock[a].at == 0;
+                m.clock[a] = clock[a].at == 0 && chancePasses (s, a, (i + 1) * 2LL);
                 if (usesDirection[a]) { direction[a].move(); m.reverse[a] = direction[a].at * 2 >= direction[a].period; }
                 if (usesJump[a])
                 {
@@ -124,7 +142,8 @@ namespace yard
                     else m.jump[a] = jump[a].at == 0;
                 }
             }
-            if (m.clock[0] || m.clock[1] || m.jump[0] || m.jump[1] || m.held[0] || m.held[1]) apply (grid, m, s.jumpRule);
+            if (usesReset) { reset.move(); m.reset = reset.at == 0; }
+            if (m.clock[0] || m.clock[1] || m.jump[0] || m.jump[1] || m.held[0] || m.held[1] || m.reset) apply (grid, m, s.jumpRule);
         }
         return grid;
     }
@@ -276,12 +295,13 @@ namespace yard
         const int last = b.numSamples - 1;
         Segment g { p0, p1, qps, 0, last };
 
-        if (sounding)                                                       // Jump Now acts at once
+        if (sounding)                                                       // Jump Now and Reset Now act at once
         {
             const Grid before = grid;
             bool pressed = false;
             for (int a = 0; a < 2; ++a)
                 if (b.jumpPressed[a]) { grid.jump (a, s.jumpRule); pressed = true; }
+            if (b.resetPressed) { grid = Grid(); pressed = true; }
             if (grid.step() != before.step() || (pressed && s.sameStep == kRepeat)) playStep (s, p0, g, out);
         }
 

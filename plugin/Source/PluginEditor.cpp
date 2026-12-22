@@ -4,7 +4,8 @@ using namespace SyStyle;
 
 namespace
 {
-    constexpr int kX[4] = { 332, 444, 556, 668 }, kY[4] = { 136, 240, 344, 448 };       // knob centres
+    constexpr int kX[4] = { 332, 444, 556, 668 }, kY[4] = { 126, 222, 318, 414 };       // knob centres
+    constexpr int kRailTop = kY[0] - 46, kRailBottom = kY[3] + 46;
     constexpr int kAxisTop[2] = { 64, 310 };
     constexpr int kCellX = 573, kCellStep = 25, kCellY = 592;
 
@@ -35,6 +36,12 @@ namespace
         p.addQuadrilateral (cx, cy - 5.5f, cx + 5.5f, cy, cx, cy + 5.5f, cx - 5.5f, cy);
         g.setColour (goldText());
         g.strokePath (p, juce::PathStrokeType (1.0f));
+    }
+
+    bool seedIdle (const yard::Settings& s) { return s.chance[0] >= 100 && s.chance[1] >= 100; }    // nothing is missed
+    int shownScale (const yard::Settings& s)                                                        // 1..28
+    {
+        return s.scale28 > 0 ? juce::jmin (s.scale28, yard::kNumScales28) : yard::kOldScaleIn28[juce::jlimit (0, yard::kNumScales - 1, s.scale)];
     }
 
     bool jumpLandsOn (int step) { return step == 0 || step == 6 || step == 9 || step == 15; }    // 1, 7, 10, 16
@@ -73,12 +80,26 @@ SwitchyardPanel::SwitchyardPanel (SwitchyardAudioProcessor& p) : proc (p), apvts
     for (int a = 0; a < 2; ++a)
     {
         const int top = kAxisTop[a];
-        menu (clockIds[a], 224, top + 38, 96);
-        menu (directionIds[a], 224, top + 74, 96);
-        menu (jumpIds[a], 224, top + 110, 96);
-        twoWay (jumpLengthIds[a], "Short", "Hold", 128, top + 146, 50, 46);
-        add (std::make_unique<SyPushButton> (*apvts.getParameter (jumpNowIds[a]), "JUMP NOW"), jumpNowIds[a], { 28, top + 172, 196, 32 });
+        menu (clockIds[a], 224, top + 34, 96);
+        add (std::make_unique<SyNumberBox> (*apvts.getParameter (chanceIds[a]), "%"), chanceIds[a], { 128, top + 51, 96, 26 });
+        menu (directionIds[a], 224, top + 94, 96);
+        menu (jumpIds[a], 224, top + 124, 96);
+        twoWay (jumpLengthIds[a], "Short", "Hold", 128, top + 154, 50, 46);
+        add (std::make_unique<SyPushButton> (*apvts.getParameter (jumpNowIds[a]), "JUMP NOW"), jumpNowIds[a], { 28, top + 176, 196, 28 });
     }
+
+    for (int i = 0; i < yard::presets::kNumPresets; ++i) presetMenu.addItem (proc.getProgramName (i), i + 1);
+    presetMenu.setBounds (328, 497, 228, 26);
+    presetMenu.setComponentID ("preset");
+    presetMenu.onChange = [this]
+    {
+        const int id = presetMenu.getSelectedId();
+        if (id > 0) proc.setCurrentProgram (id - 1);
+    };
+    addAndMakeVisible (presetMenu);
+    auto randomize = std::make_unique<SyActionButton> ("RANDOMIZE PITCHES");
+    randomize->onClick = [this] { proc.randomizePitches (random); };
+    add (std::move (randomize), "randomize", { 568, 496, 164, 28 });
 
     for (int i = 0; i < 16; ++i)
     {
@@ -87,21 +108,37 @@ SwitchyardPanel::SwitchyardPanel (SwitchyardAudioProcessor& p) : proc (p), apvts
         add (std::make_unique<SyLampSwitch> (*apvts.getParameter (gateId (i))), gateId (i), { x + 29, y - 38, 20, 20 });
     }
 
-    twoWay (send, "Notes", "Gates", 868, 105, 52, 52);
-    twoWay (cv, "Out", "Inverted", 868, 147, 40, 64);
-    menu (lowest, 972, 189, 104);
-    menu (range, 972, 231, 104);
-    menu (key, 972, 273, 104);
-    menu (scale, 972, 315, 104);
-    menu (length, 972, 357, 104);
-    add (std::make_unique<SyNumberBox> (*apvts.getParameter (velocity)), velocity, { 868, 386, 104, 26 });
-    twoWay (sameStep, "Tie", "Repeat", 868, 441, 44, 60);
+    twoWay (send, "Notes", "Gates", 868, 96, 52, 52);
+    twoWay (cv, "Out", "Inverted", 868, 128, 40, 64);
+    menu (lowest, 972, 160, 104);
+    menu (range, 972, 192, 104);
+    menu (key, 972, 224, 104);
+    // The Scale menu lists the 28 scales and writes "Scale 28". Until it is used, it shows the old Scale control.
+    for (int i = 0; i < yard::kNumScales28; ++i)        // one name is too wide for the box in full
+        scaleMenu.addItem (juce::String (yard::kScales28[i].name).replace ("Double Harmonic", "Double Harm."), i + 1);
+    scaleMenu.setBounds (776, 269, 196, 26);
+    scaleMenu.setComponentID (scale28);
+    addAndMakeVisible (scaleMenu);
+    scaleAttachment = std::make_unique<juce::ParameterAttachment> (*apvts.getParameter (scale28), [] (float) {}, nullptr);
+    scaleMenu.onChange = [this]
+    {
+        const int id = scaleMenu.getSelectedId();
+        if (id > 0) scaleAttachment->setValueAsCompleteGesture ((float) id);
+    };
+    menu (length, 972, 314, 104);
+    add (std::make_unique<SyNumberBox> (*apvts.getParameter (velocity)), velocity, { 868, 333, 104, 26 });
+    twoWay (sameStep, "Tie", "Repeat", 868, 378, 44, 60);
+
+    menu (resetEvery, 972, 442, 104);
+    add (std::make_unique<SyPushButton> (*apvts.getParameter (resetButton), "RESET NOW"), resetButton, { 776, 462, 196, 28 });
+    add (std::make_unique<SyNumberBox> (*apvts.getParameter (seed)), seed, { 868, 501, 104, 26 });
 
     menu (base, 114, 605, 84);
     twoWay (start, "Follow song", "Restart", 146, 605, 84, 62);
     twoWay (jumpRule, "As wired", "As described", 340, 605, 70, 92);
 
     setSize (W, H);
+    showMenus();
     applyDimming();
     timerCallback();
     startTimerHz (30);
@@ -143,25 +180,48 @@ juce::Array<juce::Rectangle<int>> SwitchyardPanel::trackAreas (int step)
     juce::Array<juce::Rectangle<int>> a;
     const int x = kX[step % 4], y = kY[step / 4];
     a.add ({ 276, y - 2, 448, 4 });
-    a.add ({ x - 2, 90, 4, 404 });
+    a.add ({ x - 2, kRailTop, 4, kRailBottom - kRailTop });
     a.add ({ x - 52, y - 38, 104, 88 });
     return a;
 }
 
 juce::Rectangle<int> SwitchyardPanel::historyArea() { return { kCellX, kCellY, 16 * kCellStep, 26 }; }
 
-// In Gates mode the pitch controls do nothing.
+void SwitchyardPanel::showMenus()
+{
+    const int scaleId = shownScale (state.s);
+    if (scaleMenu.getSelectedId() != scaleId) scaleMenu.setSelectedId (scaleId, juce::dontSendNotification);
+
+    const int preset = proc.shownPreset();
+    const bool clean = preset >= 0 && yard::presets::matches (state.s, preset);
+    const juce::String wanted = preset < 0 ? juce::String ("Custom")
+                              : juce::String (yard::presets::name (preset)) + (clean ? "" : " (edited)");
+    if (presetMenu.getText() != wanted)
+    {
+        if (clean) presetMenu.setSelectedId (preset + 1, juce::dontSendNotification);
+        else
+        {   // nothing selected, so that choosing the same preset again loads it again
+            presetMenu.setSelectedId (0, juce::dontSendNotification);
+            presetMenu.setText (wanted, juce::dontSendNotification);
+        }
+    }
+}
+
+int SwitchyardPanel::dimState() const { return state.s.send * 4 + state.s.jumpRule * 2 + (seedIdle (state.s) ? 1 : 0); }
+
+// In Gates mode the pitch controls do nothing; with both chances at 100 % the seed does nothing.
 void SwitchyardPanel::applyDimming()
 {
     const bool gates = state.s.send == yard::kSendGates;
     auto pitchOnly = [] (const juce::String& id)
     {
         return id.startsWith ("step") || id == SyParams::cv || id == SyParams::lowest || id == SyParams::range
-               || id == SyParams::key || id == SyParams::scale;
+               || id == SyParams::key || id == SyParams::scale28 || id == "randomize";
     };
     for (auto* c : getChildren())
         if (pitchOnly (c->getComponentID())) c->setAlpha (gates ? dimAlpha : 1.0f);
-    dimKey = state.s.send * 2 + state.s.jumpRule;
+        else if (c->getComponentID() == SyParams::seed) c->setAlpha (seedIdle (state.s) ? dimAlpha : 1.0f);
+    dimKey = dimState();
 }
 
 void SwitchyardPanel::timerCallback()
@@ -176,8 +236,9 @@ void SwitchyardPanel::timerCallback()
     state.s = proc.getReader().read();
     SwitchyardDisplay::Snapshot now;
     if (proc.getDisplay().read (now)) state.d = now;
+    showMenus();
 
-    if (dimKey != state.s.send * 2 + state.s.jumpRule)
+    if (dimKey != dimState())
     {
         applyDimming();
         backdrop.repaint();
@@ -209,13 +270,13 @@ void SwitchyardPanel::paintBackdrop (juce::Graphics& g)
     g.fillRect (ornamentRightStart, 25.5f, 770.0f - ornamentRightStart, 1.0f);
 
     const char* const axisTitle[2] = { "HORIZONTAL", "VERTICAL" };
-    const char* const axisRows[4] = { "CLOCK", "DIRECTION", "JUMP", "JUMP LENGTH" };
+    const char* const axisRows[5] = { "CLOCK", "CHANCE", "DIRECTION", "JUMP", "JUMP LENGTH" };
     for (int a = 0; a < 2; ++a)
     {
         const float top = (float) kAxisTop[a];
         frame (g, 14.0f, top, 224.0f, 226.0f, axisTitle[a], 24.0f);
         arrow (g, 36.0f + widthOf (axisTitle[a], font (12.0f, false, 1.8f)) + 11.0f, top + 0.5f, a == 1);
-        for (int i = 0; i < 4; ++i) label (g, axisRows[i], 28.0f, top + 42.0f + 36.0f * (float) i, soft());
+        for (int i = 0; i < 5; ++i) label (g, axisRows[i], 28.0f, top + 38.0f + 30.0f * (float) i, soft());
     }
 
     frame (g, 254.0f, 64.0f, 492.0f, 472.0f, "THE YARD" + dot + "16 STEPS");
@@ -223,7 +284,7 @@ void SwitchyardPanel::paintBackdrop (juce::Graphics& g)
     for (int i = 0; i < 4; ++i)
     {
         g.fillRect (276, kY[i] - 1, 448, 2);
-        g.fillRect (kX[i] - 1, 90, 2, 404);
+        g.fillRect (kX[i] - 1, kRailTop, 2, kRailBottom - kRailTop);
     }
     for (int i = 0; i < 16; ++i)
     {
@@ -238,28 +299,32 @@ void SwitchyardPanel::paintBackdrop (juce::Graphics& g)
     }
     // legend
     g.setColour (lamp());
-    g.drawEllipse (278.5f, 512.5f, 10.0f, 10.0f, 2.0f);
-    label (g, "playing now", 295.0f, 521.5f, muted(), 11.0f, 0.0f);
+    g.drawEllipse (278.5f, 473.5f, 10.0f, 10.0f, 2.0f);
+    label (g, "playing now", 295.0f, 482.5f, muted(), 11.0f, 0.0f);
     g.setColour (lamp());
-    g.fillEllipse (392.0f, 513.5f, 8.0f, 8.0f);
-    label (g, "step sounds", 405.0f, 521.5f, muted(), 11.0f, 0.0f);
+    g.fillEllipse (392.0f, 474.5f, 8.0f, 8.0f);
+    label (g, "step sounds", 405.0f, 482.5f, muted(), 11.0f, 0.0f);
     g.setColour (muted());
-    g.drawEllipse (486.5f, 514.0f, 7.0f, 7.0f, 1.0f);
-    label (g, "silent", 499.0f, 521.5f, muted(), 11.0f, 0.0f);
+    g.drawEllipse (486.5f, 475.0f, 7.0f, 7.0f, 1.0f);
+    label (g, "silent", 499.0f, 482.5f, muted(), 11.0f, 0.0f);
     if (state.s.jumpRule == yard::kJumpAsWired)
     {
-        diamond (g, 582.0f, 517.5f);
-        label (g, "where a jump can land", 593.0f, 521.5f, muted(), 11.0f, 0.0f);
+        diamond (g, 582.0f, 478.5f);
+        label (g, "where a jump can land", 593.0f, 482.5f, muted(), 11.0f, 0.0f);
     }
-    else label (g, "a jump can land on any step", 724.0f, 521.5f, muted(), 11.0f, 0.0f, J::centredRight);
+    else label (g, "a jump can land on any step", 724.0f, 482.5f, muted(), 11.0f, 0.0f, J::centredRight);
 
-    frame (g, 762.0f, 64.0f, 224.0f, 472.0f, "OUTPUT");
-    const char* const rows[9] = { "SEND", "CV", "LOWEST NOTE", "RANGE", "KEY", "SCALE", "NOTE LENGTH", "VELOCITY", "SAME STEP" };
+    label (g, "PRESET", 268.0f, 514.0f, soft());
+
+    frame (g, 762.0f, 64.0f, 224.0f, 338.0f, "OUTPUT");
+    const struct { const char* name; int y; } rows[9] = { { "SEND", 96 }, { "CV", 128 }, { "LOWEST NOTE", 160 }, { "RANGE", 192 },
+        { "KEY", 224 }, { "SCALE", 254 }, { "NOTE LENGTH", 314 }, { "VELOCITY", 346 }, { "SAME STEP", 378 } };
     for (int i = 0; i < 9; ++i)
-        label (g, rows[i], 776.0f, 109.0f + 42.0f * (float) i, soft().withMultipliedAlpha (gates && i >= 1 && i <= 5 ? dimAlpha : 1.0f));
-    label (g, "Gates: each step sends its own", 776.0f, 485.0f, muted(), 12.0f, 0.0f);
-    label (g, "drum note, C1 for step 1 up to", 776.0f, 502.0f, muted(), 12.0f, 0.0f);
-    label (g, "D#2 for step 16.", 776.0f, 519.0f, muted(), 12.0f, 0.0f);
+        label (g, rows[i].name, 776.0f, (float) rows[i].y + 4.0f, soft().withMultipliedAlpha (gates && i >= 1 && i <= 5 ? dimAlpha : 1.0f));
+
+    frame (g, 762.0f, 414.0f, 224.0f, 122.0f, "RESET" + dot + "SEED");
+    label (g, "RESET", 776.0f, 446.0f, soft());
+    label (g, "CHANCE SEED", 776.0f, 518.0f, soft().withMultipliedAlpha (seedIdle (state.s) ? dimAlpha : 1.0f));
 
     frame (g, 14.0f, 556.0f, 972.0f, 78.0f, "TIMING");
     label (g, "/1 EQUALS", 30.0f, 584.0f, soft());
@@ -283,7 +348,7 @@ void SwitchyardPanel::paintLive (juce::Graphics& g)
         int from = 276;
         for (int c = 0; c < 4; ++c) { g.fillRect (from, kY[row] - 1, kX[c] - 30 - from, 2); from = kX[c] + 30; }
         g.fillRect (from, kY[row] - 1, 724 - from, 2);
-        from = 90;
+        from = kRailTop;
         for (int r = 0; r < 4; ++r) { g.fillRect (kX[column] - 1, from, 2, kY[r] - 30 - from); from = kY[r] + 50; }
         for (int r = 0; r < 4; ++r) g.fillRect (kX[column] - 1, kY[r] + 30, 2, 3);
         const float x = (float) kX[column], y = (float) kY[row];

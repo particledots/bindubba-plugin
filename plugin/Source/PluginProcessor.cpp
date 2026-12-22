@@ -33,16 +33,69 @@ SwitchyardAudioProcessor::SwitchyardAudioProcessor()
         pressed[a] = false;
         apvts.addParameterListener (SyParams::jumpNowIds[a], this);
     }
+    apvts.addParameterListener (SyParams::resetButton, this);
 }
 
 SwitchyardAudioProcessor::~SwitchyardAudioProcessor()
 {
     for (auto* id : SyParams::jumpNowIds) apvts.removeParameterListener (id, this);
+    apvts.removeParameterListener (SyParams::resetButton, this);
 }
 
 void SwitchyardAudioProcessor::parameterChanged (const juce::String& id, float value)
 {
-    if (value > 0.5f) pressed[id == SyParams::jumpNowIds[0] ? 0 : 1] = true;
+    if (value <= 0.5f) return;
+    if (id == SyParams::resetButton) resetPressed = true;
+    else pressed[id == SyParams::jumpNowIds[0] ? 0 : 1] = true;
+}
+
+// One complete change from inside the plugin (a preset, Randomize), as Logic's automation expects it.
+void SwitchyardAudioProcessor::setValue (const juce::String& id, int value)
+{
+    if (auto* p = apvts.getParameter (id))
+    {
+        const float to = p->convertTo0to1 ((float) value);
+        if (juce::exactlyEqual (p->getValue(), to)) return;
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (to);
+        p->endChangeGesture();
+    }
+}
+
+void SwitchyardAudioProcessor::setCurrentProgram (int index)
+{
+    using namespace SyParams;
+    index = juce::jlimit (0, getNumPrograms() - 1, index);
+    const auto s = yard::presets::get (index);
+    for (int a = 0; a < 2; ++a)
+    {
+        setValue (clockIds[a], s.clock[a]);
+        setValue (directionIds[a], s.direction[a]);
+        setValue (jumpIds[a], s.jump[a]);
+        setValue (jumpLengthIds[a], s.jumpLength[a]);
+        setValue (chanceIds[a], s.chance[a]);
+    }
+    for (int i = 0; i < 16; ++i)
+    {
+        setValue (pitchId (i), s.pitch[i]);
+        setValue (gateId (i), s.gate[i] ? 1 : 0);
+    }
+    setValue (resetEvery, s.reset);
+    setValue (seed, s.seed);
+    setValue (send, s.send);
+    setValue (cv, s.inverted ? 1 : 0);
+    setValue (range, s.octaves - 1);
+    setValue (length, s.length);
+    setValue (sameStep, s.sameStep);
+    setValue (base, s.base);
+    setValue (jumpRule, s.jumpRule);
+    programIndex = index;
+    presetShown = index;
+}
+
+void SwitchyardAudioProcessor::randomizePitches (juce::Random& random)
+{
+    for (int i = 0; i < 16; ++i) setValue (SyParams::pitchId (i), random.nextInt (yard::kPitchMax + 1));
 }
 
 bool SwitchyardAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -131,6 +184,7 @@ void SwitchyardAudioProcessor::process (juce::MidiBuffer& midi, int numSamples, 
                 block.jumpPressed[a] = pressed[a].exchange (false);
                 block.jumpHeld[a] = reader.jumpNow (a);
             }
+        if (numSamples > 0) block.resetPressed = resetPressed.exchange (false);
         engine.process (reader.read(), block, sink);
     }
 
@@ -149,7 +203,9 @@ void SwitchyardAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("zoom", zoom.load(), nullptr);
-    for (auto* id : SyParams::jumpNowIds)               // a button being pressed is not part of a project
+    if (presetShown.load() >= 0)
+        state.setProperty ("preset", presetShown.load(), nullptr);
+    for (auto* id : { SyParams::jumpNowIds[0], SyParams::jumpNowIds[1], SyParams::resetButton })   // a pressed button is not part of a project
     {
         auto child = state.getChildWithProperty ("id", id);
         if (child.isValid()) child.setProperty ("value", 0.0f, nullptr);
@@ -168,7 +224,21 @@ void SwitchyardAudioProcessor::setStateInformation (const void* data, int sizeIn
         {
             auto tree = juce::ValueTree::fromXml (*xml);
             if (tree.hasProperty ("zoom")) setZoom ((int) tree["zoom"]);
+            // A project from an earlier version does not mention the newer controls. They go to their defaults (which
+            // play as that version did), not to whatever this instance had before.
+            for (auto* p : getParameters())
+                if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (p))
+                    if (! tree.getChildWithProperty ("id", r->paramID).isValid())
+                    {
+                        juce::ValueTree child ("PARAM");
+                        child.setProperty ("id", r->paramID, nullptr);
+                        child.setProperty ("value", r->convertFrom0to1 (r->getDefaultValue()), nullptr);
+                        tree.appendChild (child, nullptr);
+                    }
             apvts.replaceState (tree);
+            const int shown = tree.hasProperty ("preset") ? juce::jlimit (0, getNumPrograms() - 1, (int) tree["preset"]) : -1;
+            presetShown = shown;
+            programIndex = juce::jmax (0, shown);
         }
 }
 

@@ -1,0 +1,60 @@
+0 hClock v1 | Horizontal Clock | range 0.0000..14.0000 step 1.0000 | default 0.0000 | choices /1;/1.5;/2;/2.5;/3;/3.5;/4;/5;/7;/8;/16;/32;/64;/128;/256
+1 vClock v1 | Vertical Clock | range 0.0000..14.0000 step 1.0000 | default 6.0000 | choices /1;/1.5;/2;/2.5;/3;/3.5;/4;/5;/7;/8;/16;/32;/64;/128;/256
+2 hDirection v1 | Horizontal Direction | range 0.0000..16.0000 step 1.0000 | default 0.0000 | choices Forward;Reverse;/1;/1.5;/2;/2.5;/3;/3.5;/4;/5;/7;/8;/16;/32;/64;/128;/256
+3 vDirection v1 | Vertical Direction | range 0.0000..16.0000 step 1.0000 | default 0.0000 | choices Forward;Reverse;/1;/1.5;/2;/2.5;/3;/3.5;/4;/5;/7;/8;/16;/32;/64;/128;/256
+4 hJump v1 | Horizontal Jump | range 0.0000..15.0000 step 1.0000 | default 0.0000 | choices Off;/1;/1.5;/2;/2.5;/3;/3.5;/4;/5;/7;/8;/16;/32;/64;/128;/256
+5 vJump v1 | Vertical Jump | range 0.0000..15.0000 step 1.0000 | default 0.0000 | choices Off;/1;/1.5;/2;/2.5;/3;/3.5;/4;/5;/7;/8;/16;/32;/64;/128;/256
+6 hJumpLength v1 | Horizontal Jump Length | range 0.0000..1.0000 step 1.0000 | default 0.0000 | choices Short;Hold
+7 vJumpLength v1 | Vertical Jump Length | range 0.0000..1.0000 step 1.0000 | default 0.0000 | choices Short;Hold
+8 hJumpNow v1 | Horizontal Jump Now | range 0.0000..1.0000 step 1.0000 | default 0.0000
+9 vJumpNow v1 | Vertical Jump Now | range 0.0000..1.0000 step 1.0000 | default 0.0000
+10 step1 v1 | Step 1 Pitch | range 0.0000..120.0000 step 1.0000 | default 0.0000
+11 step2 v1 | Step 2 Pitch | range 0.0000..120.0000 step 1.0000 | default 15.0000
+12 step3 v1 | Step 3 Pitch | range 0.0000..120.0000 step 1.0000 | default 35.0000
+13 step4 v1 | Step 4 Pitch | range 0.0000..120.0000 step 1.0000 | default 25.0000
+14 step5 v1 | Step 5 Pitch | range 0.0000..120.0000 step 1.0000 | default 50.0000
+15 step6 v1 | Step 6 Pitch | range 0.0000..120.0000 step 1.0000 | default 35.0000
+16 step7 v1 | Step 7 Pitch | range 0.0000..120.0000 step 1.0000 | default 60.0000
+17 step8 v1 | Step 8 Pitch | range 0.0000..120.0000 step 1.0000 | default 75.0000
+18 step9 v1 | Step 9 Pitch | range 0.0000..120.0000 step 1.0000 | default 25.0000
+19 step10 v1 | Step 10 Pitch | range 0.0000..120.0000 step 1.0000 | default 50.0000
+20 step11 v1 | Step 11 Pitch | range 0.0000..120.0000 step 1.0000 | default 15.0000
+21 step12 v1 | Step 12 Pitch | range 0.0000..120.0000 step 1.0000 | default 95.0000
+22 step13 v1 | Step 13 Pitch | range 0.0000..120.0000 step 1.0000 | default 60.0000
+23 step14 v1 | Step 14 Pitch | range 0.0000..120.0000 step 1.0000 | default 85.0000
+24 step15 v1 | Step 15 Pitch | range 0.0000..120.0000 step 1.0000 | default 110.0000
+25 step16 v1 | Step 16 Pitch | range 0.0000..120.0000 step 1.0000 | default 35.0000
+26 gate1 v1 | Step 1 Sounds | range 0.0000..1.0000 step 1.0000 | default 1.0000
+27 gate2 v1 | Step 2 Sounds | range 0.0000..1.0000 step 1.0000 | default 1.0000
+28 gate3 v1 | Step 3 Sounds | range 0.0000..1.0000 step 1.0000 | default 1.0000
+29 gate4 v1 | Step 4 Sounds | range 0.0000..1.0000 step 1.0000 | default 1.0000
+30 gate5 v1 | Step 5 Sounds | range 0.0000..1.0000 step 1.0000 | default 1.0000
+31 gate6 v1 | Step 6 Sounds | range 0.0000..1.0000 step 1.0000 | default 1.0000
+32 gate7 v1 | Step 7 Sounds | range 0.0000..1.0000 step 1.0000 | default 1.0000
+33 gate8 v1 | Step 8 Sounds | range 0.0000..1.0000 step 1.0000 | default 1.0000
+34 gate9 v1 | Step 9 Sounds | range 0.0000..1.0000 step 1.0000 | default 1.0000
+35 gate10 v1 | Step 10 Sounds | range 0.0000..1.0000 step 1.0000 | default 1.0000
+36 gate11 v1 | Step 11 Sounds | range 0.0000..1.0000 step 1.0000 | default 1.0000
+37 gate12 v1 | Step 12 Sounds | range 0.0000..1.0000 step 1.0000 | default 1.0000
+38 gate13 v1 | Step 13 Sounds | range 0.0000..1.0000 step 1.0000 | default 1.0000
+39 gate14 v1 | Step 14 Sounds | range 0.0000..1.0000 step 1.0000 | default 1.0000
+40 gate15 v1 | Step 15 Sounds | range 0.0000..1.0000 step 1.0000 | default 1.0000
+41 gate16 v1 | Step 16 Sounds | range 0.0000..1.0000 step 1.0000 | default 1.0000
+42 send v1 | Send | range 0.0000..1.0000 step 1.0000 | default 0.0000 | choices Notes;Gates
+43 cv v1 | CV | range 0.0000..1.0000 step 1.0000 | default 0.0000 | choices Out;Inverted
+44 lowest v1 | Lowest Note | range 12.0000..84.0000 step 1.0000 | default 45.0000
+45 range v1 | Range | range 0.0000..4.0000 step 1.0000 | default 1.0000 | choices 1 octave;2 octaves;3 octaves;4 octaves;5 octaves
+46 key v1 | Key | range 0.0000..11.0000 step 1.0000 | default 9.0000 | choices C;C#;D;D#;E;F;F#;G;G#;A;A#;B
+47 scale v1 | Scale | range 0.0000..11.0000 step 1.0000 | default 9.0000 | choices Chromatic;Major;Minor;Harm. minor;Dorian;Phrygian;Lydian;Mixolydian;Major pent.;Minor pent.;Blues;Whole tone
+48 length v1 | Note Length | range 0.0000..4.0000 step 1.0000 | default 0.0000 | choices Full step;3/4 clock;1/2 clock;1/4 clock;1/8 clock
+49 velocity v1 | Velocity | range 1.0000..127.0000 step 1.0000 | default 100.0000
+50 sameStep v1 | Same Step | range 0.0000..1.0000 step 1.0000 | default 0.0000 | choices Tie;Repeat
+51 base v1 | /1 Equals | range 0.0000..3.0000 step 1.0000 | default 2.0000 | choices 1/4;1/8;1/16;1/32
+52 start v1 | Start | range 0.0000..1.0000 step 1.0000 | default 0.0000 | choices Follow song;Restart
+53 jumpRule v1 | Jump Rule | range 0.0000..1.0000 step 1.0000 | default 0.0000 | choices As wired;As described
+54 scale28 v2 | Scale 28 | range 0.0000..28.0000 step 1.0000 | default 0.0000 | choices Old Scale menu;Major (Ionian);Dorian;Phrygian;Lydian;Mixolydian;Aeolian (Natural Minor);Locrian;Harmonic Minor;Melodic Minor;Harmonic Major;Hungarian Minor;Phrygian Dominant;Double Harmonic (Byzantine);Neapolitan Minor;Neapolitan Major;Enigmatic;Major Pentatonic;Minor Pentatonic;Blues;Hirajoshi;In Sen;Kumoi;Iwato;Whole Tone;Octatonic (Whole-Half);Octatonic (Half-Whole);Prometheus;Chromatic
+55 reset v2 | Reset | range 0.0000..15.0000 step 1.0000 | default 0.0000 | choices Off;/1;/1.5;/2;/2.5;/3;/3.5;/4;/5;/7;/8;/16;/32;/64;/128;/256
+56 resetNow v2 | Reset Now | range 0.0000..1.0000 step 1.0000 | default 0.0000
+57 hChance v2 | Horizontal Chance | range 0.0000..100.0000 step 1.0000 | default 100.0000
+58 vChance v2 | Vertical Chance | range 0.0000..100.0000 step 1.0000 | default 100.0000
+59 seed v2 | Chance Seed | range 1.0000..999.0000 step 1.0000 | default 1.0000

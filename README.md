@@ -9,8 +9,8 @@ logos. It was written from NLC's published build guide, BOM, schematic and circu
 
 For Bryn's own use. Built plugins are not distributed.
 
-Status: **version 0.1.0, milestone 1 of 1 (agreed 2026-12-21). Tested in Logic by Bryn on
-2026-12-21, on the M4 Mac mini and the Intel Mac: all passed, first build.**
+Status: **version 0.2.0, not yet tested in Logic.** 0.1.0 was tested by Bryn on 2026-12-21 on the M4 Mac mini and
+the Intel Mac: all passed, first build. Projects saved with 0.1.0 open and play as before.
 
 ## Install
 
@@ -32,8 +32,38 @@ the repo is public.
 | Jump | Off, or a ratio: this axis jumps on each one | Off |
 | Jump Length | Short: one jump. Hold: the jump lasts half the ratio; meanwhile the axis ignores its clock and follows the other one | Short |
 | Jump Now | the same by hand, while Logic plays. With Hold it lasts as long as you press | |
+| Chance | how many of this axis's clock ticks get through; the rest are missed | 100 % |
 
 Ratios: /1, /1.5, /2, /2.5, /3, /3.5, /4, /5, /7, /8, /16, /32, /64, /128, /256.
+
+**Reset and seed** (neither is on the module):
+
+| Control | What it does | Default |
+|---|---|---|
+| Reset | Off, or a ratio: both axes go back to step 1 on each one | Off |
+| Reset Now | the same by hand, while Logic plays | |
+| Chance Seed | 1 to 999: which ticks Chance misses. It does nothing with both at 100 % | 1 |
+
+**Presets and Randomize** (under the grid): 13 presets, also in Logic's own preset menu. A preset sets the pattern and
+never changes Key, Scale, Lowest Note, Velocity or Start. "(edited)" shows after the name once something a preset sets
+is different; choose the preset again to load it again. **Randomize Pitches** turns the 16 step knobs to new places and
+changes nothing else.
+
+| Preset | What it is |
+|---|---|
+| Init | every control a preset sets, at its default |
+| Thirds Drift | the rows move every third clock |
+| Jumping Sevens | the jump example below |
+| There and Back | the columns go forward, then back |
+| Backwards Rows | the columns run in reverse against /5 rows |
+| Uneven Gait | /1.5 against /5, with a jump |
+| Holding Pattern | a held jump |
+| Home Every Bar | a long pattern cut short by Reset |
+| Loose Couplings | clocks that miss |
+| Slow Shunting | slow clocks over three octaves |
+| Sparse Signals | short notes and many rests |
+| Night Freight | a low line in 1/8 notes |
+| Drum Yard | Gates, for a drum instrument |
 
 **The yard**: a pitch knob for each step, with the note it will send, and a lamp to click: lit sounds, unlit is a rest.
 Double-click a knob to put its default back. The lit row and column cross at the step that is playing. The small diamonds
@@ -44,7 +74,7 @@ are the only steps a jump can land on with Jump Rule "As wired".
 | Send | Notes: the step's pitch. Gates: a drum note for each step, C1 (step 1) to D#2 (step 16) | Notes |
 | CV | Out, or Inverted: high knobs play low notes | Out |
 | Lowest Note, Range | the note at the bottom of the knobs, and how far they reach | A1, 2 octaves |
-| Key, Scale | the pitch goes to the nearest note of the scale | A minor pentatonic |
+| Key, Scale | the pitch goes to the nearest note of the scale, one of 28 (below) | A minor pentatonic |
 | Note Length | the full step, or part of a /1 clock | Full step |
 | Velocity | drag, or double-click and type | 100 |
 | Same Step | if a clock or jump lands on the step already playing: Tie carries on, Repeat plays it again | Tie |
@@ -55,12 +85,21 @@ are the only steps a jump can land on with Jump Rule "As wired".
 | Start | Follow song: the position is worked out from bar 1. Restart: step 1 wherever you press Play, jump or cycle | Follow song |
 | Jump Rule | see below | As wired |
 
-Zoom (75 to 200 %) is saved with the project. Every control can be automated.
+**The 28 scales** are the list in the other particledots plugins: Major (Ionian), Dorian, Phrygian, Lydian,
+Mixolydian, Aeolian, Locrian, Harmonic Minor, Melodic Minor, Harmonic Major, Hungarian Minor, Phrygian Dominant, Double
+Harmonic (Byzantine), Neapolitan Minor, Neapolitan Major, Enigmatic, Major Pentatonic, Minor Pentatonic, Blues,
+Hirajoshi, In Sen, Kumoi, Iwato, Whole Tone, both Octatonics, Prometheus and Chromatic.
+In Logic's automation lists there are two: **Scale 28** is what the panel's menu writes. **Scale** is the 12-scale control
+of 0.1.0, kept so old projects and automation still work; it counts only while Scale 28 says "Old Scale menu".
+
+Zoom (75 to 200 %) is saved with the project. Every control can be automated; Randomize is a button, not a control.
 
 ## Behaviour
 
 - Step 1 sounds at bar 1; the first tick of a clock is one whole clock later. With /1 and /4 it counts 1 to 16.
-- When several things happen together, the clocks go first and then the jumps, horizontal before vertical.
+- When several things happen together, the clocks go first, then the jumps (horizontal before vertical), then Reset.
+- Reset moves the position only. The clocks keep their own timing.
+- Chance misses the same ticks every time for the same seed, so a pattern comes back the same.
 - **Follow song** gives the same steps wherever you press Play, as long as the settings are the same. A control changed
   while playing acts from the next tick on; the position is worked out again only at the next start, jump or cycle.
 - One note at a time, on MIDI channel 1. Stop, a jump, bypass and All Notes Off end it.
@@ -92,16 +131,18 @@ Example: horizontal /1, vertical /3, horizontal jump /7, As wired:
 - Both jumps at once have no stable answer on the hardware. Here the horizontal one goes first, so the row decides.
 - /1.5, /2.5 and /3.5 are evenly spaced.
 
-**Not from the module**: /1 Equals, Start, scales and ranges, Note Length, Same Step, velocity, and choosing Direction and
-Jump from a ratio (on the module you patch a divider output in).
+**Not from the module**: /1 Equals, Start, scales and ranges, Note Length, Same Step, velocity, choosing Direction and
+Jump from a ratio (on the module you patch a divider output in), Reset, Chance and Seed, presets and Randomize.
 
-**Left out**: the two slewed outputs, and random clocks (milestones 2 and 3, not wanted for now).
+**Not built yet**: the two slewed outputs (as pitch bend or CC), and MIDI notes triggering Jump and Direction
+(planned as 0.3.0).
 
 ## How it is checked
 
 - **Engine tests**: the grid against a bit-by-bit model of the two counter chips as wired on the board; a published
   Bindubba 3 counting example; every ratio's timing; the same steps from any start point, block size and sample rate;
-  scales, lengths, jumps, cycles, count-in; a stuck-note fuzz. The step orders are printed in the log.
+  scales, lengths, jumps, cycles, count-in, Reset, Chance, presets; a stuck-note fuzz; and 300 settings that must play
+  exactly as 0.1.0 played them. The step orders are printed in the log.
 - **SwitchyardCheck**: the plugin layer and panel without a host: control list and saved projects against stored copies,
   the plugin against the engine, every control by mouse, texts and overlaps, what the panel lights against what plays.
 - On macOS: universal binary, auval, pluginval level 5.

@@ -5,7 +5,11 @@
 //     clock. Every clock, direction and jump ratio is a whole number of these.
 //   - A ratio /r ticks r, 2r, 3r ... clocks after the start. The first tick is one clock after the start, so step 1
 //     sounds at the start.
-//   - At one moment the clocks go first (using the direction at that moment), then the jumps, horizontal first.
+//   - At one moment the clocks go first (using the direction at that moment), then the jumps, horizontal first, then
+//     Reset.
+//   - Reset (not on the module): both counters go to step 1. The clocks keep their own timing.
+//   - Clock Chance (not on the module): a clock tick is let through or missed. Which ticks are missed depends only on the
+//     seed, the axis and the tick's place counted from the start, so Follow song gives the same steps every time.
 //   - Follow song: the start is bar 1, and wherever Play begins the position is worked out by running the counters from
 //     bar 1 with the current settings. Restart: the start is where Play begins, a cycle comes round or the playhead jumps.
 //   - A control changed while playing acts from the next tick; nothing is recalculated until the next start.
@@ -14,6 +18,10 @@
 #pragma once
 
 #include "yard/Grid.h"
+#include "yard/Scales.h"
+
+#include <cstdint>
+#include <initializer_list>
 
 namespace yard
 {
@@ -59,7 +67,15 @@ namespace yard
         int base = 2;                               // 1/16
         int start = kFollowSong;
         int jumpRule = kJumpAsWired;
+        // added in 0.2.0: at their defaults everything plays as in 0.1.0
+        int scale28 = 0;                            // 0: use `scale`; 1..28: an entry of kScales28
+        int reset = 0;                              // 0: off; 1..: a ratio (as jump)
+        int chance[2] = { 100, 100 };               // percent of an axis's clock ticks that get through
+        int seed = 1;                               // which ticks are missed
     };
+
+    // Does this axis's clock tick at `tick` get through?
+    bool chancePasses (const Settings& s, int axis, long long tick);
 
     // The note a step sends, for the panel and the engine.
     int stepNote (const Settings& s, int step);
@@ -80,6 +96,7 @@ namespace yard
         int numSamples = 0;
         bool jumpPressed[2] = { false, false };     // Jump Now went down since the last block
         bool jumpHeld[2] = { false, false };        // Jump Now is down
+        bool resetPressed = false;                  // Reset Now went down since the last block
     };
 
     struct Sink

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 — not yet tested in Logic
+
+- 13 presets, on the panel and in Logic's preset menu. They leave Key, Scale, Lowest Note, Velocity and Start alone.
+- Randomize Pitches: new values for the 16 step knobs only.
+- The 28 scales of the other particledots plugins.
+- Reset (a ratio, or Reset Now) and Clock Chance for each axis, with a seed. Neither is on the module.
+- Six new controls, all at the end of the list (60 in all). Projects saved with 0.1.0 open and play as before: checked
+  on 500 random projects saved by the 0.1.0 plugin, identical MIDI.
+- Panel: the two axis boxes are a little tighter, the grid sits a little higher, and Gates no longer has its own note
+  (the knobs show the drum notes). Same window size.
+
 ## 0.1.0 — first build (milestone 1 of 1)
 
 - A 16-step, 4 x 4, two-clock sequencer as an AU MIDI effect and VST3, modelled on the Nonlinear Circuits Bindubba from its

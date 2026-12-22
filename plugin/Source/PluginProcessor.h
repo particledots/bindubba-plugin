@@ -5,6 +5,7 @@
 #pragma once
 
 #include "Parameters.h"
+#include <yard/Presets.h>
 #include <atomic>
 
 // What the panel shows (written by the audio thread, read by the panel).
@@ -55,11 +56,17 @@ public:
     bool isMidiEffect() const override { return true; }
     double getTailLengthSeconds() const override { return 0.0; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return "Default"; }
+    // Programs = the Preset menu (engine Presets.h). A preset never changes Key, Scale, Lowest Note, Velocity or Start.
+    int getNumPrograms() override { return yard::presets::kNumPresets; }
+    int getCurrentProgram() override { return programIndex.load(); }
+    void setCurrentProgram (int) override;
+    const juce::String getProgramName (int i) override { return yard::presets::name (juce::jlimit (0, getNumPrograms() - 1, i)); }
     void changeProgramName (int, const juce::String&) override {}
+    // The preset chosen last (saved with the project), or -1 if a saved state does not say (a 0.1.0 project).
+    int shownPreset() const { return presetShown.load(); }
+
+    // The Randomize button: new values for the 16 step pitches, and nothing else.
+    void randomizePitches (juce::Random&);
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
@@ -81,12 +88,14 @@ private:
     yard::Engine engine;                                // used by the audio thread only
     juce::MidiBuffer out;
     std::atomic<bool> pendingReset { false };
-    std::atomic<bool> pressed[2];                       // Jump Now went down; kept so a quick click is never missed
+    std::atomic<bool> pressed[2], resetPressed { false };   // Jump / Reset Now went down; kept so a quick click is never missed
+    std::atomic<int> programIndex { 0 }, presetShown { 0 };
     std::atomic<int> zoom { kDefaultZoom };
     double sampleRate = 48000.0, lastBpm = 120.0;
     SwitchyardDisplay display;
 
     void parameterChanged (const juce::String& id, float value) override;
+    void setValue (const juce::String& id, int value);
     void process (juce::MidiBuffer& midi, int numSamples, bool bypassed);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SwitchyardAudioProcessor)

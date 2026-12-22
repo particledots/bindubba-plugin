@@ -26,7 +26,7 @@ static int checks = 0, failures = 0;
     } while (0)
 
 using Processor = SwitchyardAudioProcessor;
-static constexpr int kControls = 54;
+static constexpr int kControls = 60;
 
 static std::vector<juce::RangedAudioParameter*> allParams (Processor& proc)
 {
@@ -42,7 +42,10 @@ static void set (Processor& proc, const juce::String& id, int value)
     p->setValueNotifyingHost (p->convertTo0to1 ((float) value));
 }
 static int get (juce::RangedAudioParameter* p) { return juce::roundToInt (p->convertFrom0to1 (p->getValue())); }
-static bool isButton (const juce::String& id) { return id == SyParams::jumpNowIds[0] || id == SyParams::jumpNowIds[1]; }
+static bool isButton (const juce::String& id)
+{
+    return id == SyParams::jumpNowIds[0] || id == SyParams::jumpNowIds[1] || id == SyParams::resetButton;
+}
 
 struct FakePlayHead final : juce::AudioPlayHead
 {
@@ -142,7 +145,7 @@ static juce::StringArray dumpLayout (Processor& proc)
     return lines;
 }
 
-static const char* const kVersions[] = { "0.1.0" };    // every version that shipped a golden list and state
+static const char* const kVersions[] = { "0.1.0", "0.2.0" };    // every version that shipped a golden list and state
 
 // The value every control gets in a golden project: away from its default.
 static int goldenValue (juce::RangedAudioParameter* p, int i)
@@ -196,6 +199,21 @@ static void testControlList (const juce::File& dir, bool writeGolden)
         for (int i = 0; i < old.size() && i < (int) loaded.size(); ++i)
             same += get (loaded[(size_t) i]) == goldenValue (loaded[(size_t) i], i) ? 1 : 0;
         CHECK (same == old.size() && fresh.getZoom() == 3, "project saved by %s: %d of %d controls as saved", version, same, old.size());
+
+        // the same project loaded into an instance that has been used: controls the old version did not have go to
+        // their defaults, so it plays as it did
+        Processor used;
+        for (auto* p : allParams (used)) if (! isButton (p->paramID)) p->setValueNotifyingHost (0.63f);
+        used.setCurrentProgram (4);
+        used.setStateInformation (mb.getData(), (int) mb.getSize());
+        const auto after = allParams (used);
+        for (int i = 0; i < (int) after.size(); ++i)
+        {
+            auto* p = after[(size_t) i];
+            const int wanted = i < old.size() ? goldenValue (p, i) : juce::roundToInt (p->convertFrom0to1 (p->getDefaultValue()));
+            CHECK (get (p) == wanted, "%s project into a used instance: %s is %d, not %d", version, p->paramID.toRawUTF8(), get (p), wanted);
+        }
+        CHECK (used.shownPreset() == (juce::String (version) == "0.1.0" ? -1 : 0), "%s project: preset %d", version, used.shownPreset());
     }
 }
 
@@ -289,6 +307,15 @@ static void testMidi()
         int offs = 0; for (auto& o : out) offs += o.m.isNoteOff() ? 1 : 0;
         CHECK (offs == 1, "way %d: %d note-offs", way, offs);
     }
+    // a click on Reset Now that is shorter than a block still resets, once
+    {
+        Rig r;
+        set (r.proc, SyParams::send, 1);
+        r.play (6000 * 5 + 500);
+        set (r.proc, SyParams::resetButton, 1); set (r.proc, SyParams::resetButton, 0);
+        CHECK (pitches (r.run (256)) == (std::vector<int> { 36 }), "Reset Now goes from step 6 to step 1");
+        CHECK (pitches (r.run (256)).empty(), "and only once");
+    }
     // a click on Jump Now that is shorter than a block still jumps, once
     Rig rig;
     set (rig.proc, SyParams::send, 1);
@@ -334,12 +361,51 @@ static void testFuzz (unsigned seed)
 
 // ------------------------------------------------------------------------------------------------ 5. state
 
+static void testPresetsAndRandomize()
+{
+    Processor proc;
+    CHECK (proc.getNumPrograms() == yard::presets::kNumPresets && proc.getCurrentProgram() == 0 && proc.shownPreset() == 0, "starts on Init");
+    CHECK (yard::presets::matches (proc.getReader().read(), 0), "a new instance is Init");
+    // the player's own set-up, which no preset may touch
+    set (proc, SyParams::key, 3); set (proc, SyParams::scale28, 13); set (proc, SyParams::scale, 2);
+    set (proc, SyParams::lowest, 50); set (proc, SyParams::velocity, 61); set (proc, SyParams::start, 1);
+    for (int i : { 3, 7, 12, 1, 0, 5 })
+    {
+        proc.setCurrentProgram (i);
+        const auto s = proc.getReader().read();
+        CHECK (yard::presets::matches (s, i) && proc.shownPreset() == i && proc.getCurrentProgram() == i, "preset %d", i);
+        CHECK (s.key == 3 && s.scale28 == 13 && s.scale == 2 && s.lowest == 50 && s.velocity == 61 && s.start == 1, "preset %d set-up", i);
+        juce::MemoryBlock mb;
+        proc.getStateInformation (mb);
+        Processor other;
+        other.setStateInformation (mb.getData(), (int) mb.getSize());
+        CHECK (other.shownPreset() == i && yard::presets::matches (other.getReader().read(), i), "preset %d saved", i);
+    }
+    juce::Random random (1234);
+    std::map<juce::String, int> before;
+    for (auto* p : allParams (proc)) before[p->paramID] = get (p);
+    std::set<int> values;
+    int changed = 0;
+    for (int n = 0; n < 50; ++n)
+    {
+        proc.randomizePitches (random);
+        for (int i = 0; i < 16; ++i) values.insert (get (param (proc, SyParams::pitchId (i))));
+    }
+    for (auto* p : allParams (proc))
+        if (get (p) != before[p->paramID])
+        {
+            ++changed;
+            CHECK (p->paramID.startsWith ("step"), "Randomize changed %s", p->paramID.toRawUTF8());
+        }
+    CHECK (changed >= 14 && values.size() == 121, "%d changed, %zu values", changed, values.size());
+}
+
 static void testState()
 {
     Rig a, b;
     const auto params = allParams (a.proc);
     for (int i = 0; i < (int) params.size(); ++i) set (a.proc, params[(size_t) i]->paramID, goldenValue (params[(size_t) i], i + 5));
-    set (a.proc, SyParams::jumpNowIds[0], 1);
+    set (a.proc, SyParams::jumpNowIds[0], 1); set (a.proc, SyParams::resetButton, 1);
     a.proc.setZoom (4);
     juce::MemoryBlock mb;
     a.proc.getStateInformation (mb);
@@ -349,6 +415,7 @@ static void testState()
         if (! isButton (params[(size_t) i]->paramID))
             CHECK (get (params[(size_t) i]) == get (other[(size_t) i]), "%s after reload", params[(size_t) i]->paramID.toRawUTF8());
     CHECK (get (param (b.proc, SyParams::jumpNowIds[0])) == 0, "a pressed button is not saved");
+    CHECK (get (param (b.proc, SyParams::resetButton)) == 0, "nor is Reset Now");
     CHECK (b.proc.getZoom() == 4, "size saved");
 
     Processor p;
@@ -390,7 +457,7 @@ struct Shown
     ~Shown() { if (ed != nullptr) rig.proc.editorBeingDeleted (ed.get()); }
 };
 
-static const char* const kScenes[] = { "1-new-instance", "2-approved-draft", "3-gates", "4-as-described", "5-widest-texts" };
+static const char* const kScenes[] = { "1-new-instance", "2-approved-draft", "3-gates", "4-as-described", "5-widest-texts", "6-preset" };
 static void arrange (Shown& s, int scene)
 {
     using namespace SyParams;
@@ -404,6 +471,11 @@ static void arrange (Shown& s, int scene)
         set (p, lowest, 82); set (p, range, 4); set (p, key, 10); set (p, scale, 3); set (p, length, 1); set (p, velocity, 127);
         for (int i = 0; i < 16; ++i) set (p, pitchId (i), 120);
     }
+    if (scene == 4)
+    {
+        set (p, scale28, 13); set (p, resetEvery, 15); set (p, seed, 999); set (p, chanceIds[0], 100); set (p, chanceIds[1], 100);
+    }
+    if (scene == 5) { s.rig.proc.setCurrentProgram (8); set (p, scale28, 8); set (p, resetEvery, 11); }
     if (scene != 0) s.rig.play (6000 * 16 + 1000);
 }
 
@@ -453,7 +525,8 @@ static void testPanel()
         Shown s;
         s.open();
         const auto controls = s.controls();
-        CHECK ((int) controls.size() == kControls + 1, "%zu controls on the panel", controls.size());
+        // every control but the old Scale one (the Scale menu stands for both), plus Zoom, Preset and Randomize
+        CHECK ((int) controls.size() == kControls - 1 + 3, "%zu controls on the panel", controls.size());
         for (size_t i = 0; i < controls.size(); ++i)
         {
             CHECK (s.panel->getLocalBounds().contains (controls[i]->getBounds()), "inside the panel");
@@ -461,7 +534,8 @@ static void testPanel()
                 CHECK (! controls[i]->getBounds().intersects (controls[j]->getBounds()), "%s and %s overlap",
                        controls[i]->getComponentID().toRawUTF8(), controls[j]->getComponentID().toRawUTF8());
         }
-        for (auto* p : allParams (s.rig.proc)) CHECK (s.find (p->paramID) != nullptr, "%s has no control", p->paramID.toRawUTF8());
+        for (auto* p : allParams (s.rig.proc))
+            if (p->paramID != SyParams::scale) CHECK (s.find (p->paramID) != nullptr, "%s has no control", p->paramID.toRawUTF8());
     }
 
     for (int scene = 0; scene < (int) juce::numElementsInArray (kScenes); ++scene)      // texts
@@ -523,6 +597,7 @@ static void testPanel()
         s.open();
         for (auto* p : allParams (s.rig.proc))
         {
+            if (p->paramID == SyParams::scale) continue;            // shown by the Scale menu: tried below
             std::map<juce::String, int> before;
             for (auto* q : allParams (s.rig.proc)) before[q->paramID] = get (q);
             auto* c = s.find (p->paramID);
@@ -548,6 +623,39 @@ static void testPanel()
             if (isButton (p->paramID)) CHECK (during == 1 && get (p) == 0, "%s is on only while pressed", p->paramID.toRawUTF8());
             else CHECK (get (p) != before[p->paramID], "%s does not react", p->paramID.toRawUTF8());
         }
+    }
+
+    {   // the Scale, Preset and Randomize controls
+        Shown s;
+        s.open();
+        auto& scales = s.panel->getScaleMenu();
+        CHECK (scales.getNumItems() == 28 && scales.getText() == "Minor Pentatonic", "shows the old scale: %s", scales.getText().toRawUTF8());
+        for (int old = 0; old < yard::kNumScales; ++old)
+        {
+            set (s.rig.proc, SyParams::scale, old);
+            s.panel->refreshNow();
+            CHECK (scales.getSelectedId() == yard::kOldScaleIn28[old] && get (param (s.rig.proc, SyParams::scale28)) == 0, "old scale %d", old);
+        }
+        scales.setSelectedId (13, juce::sendNotificationSync);
+        CHECK (get (param (s.rig.proc, SyParams::scale28)) == 13, "the menu writes Scale 28");
+
+        auto& presets = s.panel->getPresetMenu();
+        CHECK (presets.getNumItems() == yard::presets::kNumPresets && presets.getText() == "Init", "%s", presets.getText().toRawUTF8());
+        presets.setSelectedId (3, juce::sendNotificationSync);
+        s.panel->refreshNow();
+        CHECK (s.rig.proc.shownPreset() == 2 && presets.getText() == "Jumping Sevens", "%s", presets.getText().toRawUTF8());
+        CHECK (scales.getSelectedId() == 13, "a preset keeps the scale");
+
+        auto* r = s.find ("randomize");
+        const auto at = r->getLocalBounds().toFloat().getCentre();
+        const int firstPitches = get (param (s.rig.proc, SyParams::pitchId (0))) * 1000 + get (param (s.rig.proc, SyParams::pitchId (1)));
+        r->mouseDown (mouse (*r, at, at)); r->mouseUp (mouse (*r, at, at));
+        s.panel->refreshNow();
+        CHECK (get (param (s.rig.proc, SyParams::pitchId (0))) * 1000 + get (param (s.rig.proc, SyParams::pitchId (1))) != firstPitches, "randomized");
+        CHECK (presets.getText() == "Jumping Sevens (edited)" && presets.getSelectedId() == 0, "%s", presets.getText().toRawUTF8());
+        presets.setSelectedId (3, juce::sendNotificationSync);       // the same one again puts it back
+        s.panel->refreshNow();
+        CHECK (presets.getText() == "Jumping Sevens" && yard::presets::matches (s.rig.proc.getReader().read(), 2), "loaded again");
     }
 
     for (float scale : { 1.0f, 2.0f })                              // drawing cost
@@ -634,6 +742,7 @@ int main (int argc, char** argv)
     testFuzz (777);
     testFuzz (4242);
     testState();
+    testPresetsAndRandomize();
     testPanel();
     std::printf ("plugin checks: %d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;

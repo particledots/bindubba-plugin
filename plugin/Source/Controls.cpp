@@ -164,10 +164,23 @@ void SyPushButton::paint (juce::Graphics& g)
     textAt (g, label, font (12.0f, false, 1.2f), r.getCentreX(), r.getCentreY() + 4.2f, text(), J::centred);
 }
 
+// ------------------------------------------------------------------------------------------------ action button
+
+void SyActionButton::paint (juce::Graphics& g)
+{
+    const LogScope log (*this);
+    const auto r = getLocalBounds().toFloat().reduced (0.5f);
+    g.setColour (down ? lampFill() : skirt());
+    g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
+    g.setColour (down ? lamp() : gold());
+    g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.0f);
+    textAt (g, label, font (12.0f, false, 1.2f), r.getCentreX(), r.getCentreY() + 4.2f, text(), J::centred);
+}
+
 // ------------------------------------------------------------------------------------------------ number box
 
-SyNumberBox::SyNumberBox (juce::RangedAudioParameter& p)
-    : lo (juce::roundToInt (p.getNormalisableRange().start)), hi (juce::roundToInt (p.getNormalisableRange().end)),
+SyNumberBox::SyNumberBox (juce::RangedAudioParameter& p, juce::String unit)
+    : suffix (std::move (unit)), lo (juce::roundToInt (p.getNormalisableRange().start)), hi (juce::roundToInt (p.getNormalisableRange().end)),
       attachment (p, [this] (float v) { value = juce::roundToInt (v); repaint(); }, nullptr)
 {
     attachment.sendInitialUpdate();
@@ -186,7 +199,7 @@ void SyNumberBox::paint (juce::Graphics& g)
     arrows.addTriangle (cx - 3.5f, cy + 1.5f, cx + 3.5f, cy + 1.5f, cx, cy + 6.5f);
     g.setColour (text());
     g.fillPath (arrows);
-    textAt (g, juce::String (value), SyLookAndFeel::comboFont(), 10.0f, cy + 4.6f, text(), J::centredLeft);
+    textAt (g, juce::String (value) + suffix, SyLookAndFeel::comboFont(), 10.0f, cy + 4.6f, text(), J::centredLeft);
 }
 
 void SyNumberBox::mouseDown (const juce::MouseEvent&) { dragStart = value; dragging = true; attachment.beginGesture(); }
@@ -223,11 +236,12 @@ void SyNumberBox::mouseDoubleClick (const juce::MouseEvent&)
 void SyNumberBox::closeEditor (bool keep)
 {
     if (editor == nullptr) return;
-    const int typed = editor->getText().getIntValue();
+    const auto text = editor->getText();
+    const int typed = text.getIntValue();
     // the editor is calling us: delete it after it has finished
     juce::Component::SafePointer<SyNumberBox> self (this);
     editor->onFocusLost = nullptr;
     editor->setVisible (false);
     juce::MessageManager::callAsync ([self] { if (self != nullptr) { self->editor.reset(); self->repaint(); } });
-    if (keep && typed > 0) setValue (typed);
+    if (keep && text.isNotEmpty()) setValue (typed);        // out of range goes to the nearest end
 }
