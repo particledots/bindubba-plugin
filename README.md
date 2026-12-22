@@ -9,8 +9,10 @@ logos. It was written from NLC's published build guide, BOM, schematic and circu
 
 For Bryn's own use. Built plugins are not distributed.
 
-Status: **version 0.2.0, not yet tested in Logic.** 0.1.0 was tested by Bryn on 2026-12-21 on the M4 Mac mini and
-the Intel Mac: all passed, first build. Projects saved with 0.1.0 open and play as before.
+Status: **version 0.2.0, tested in Logic by Bryn on 2026-12-22: all passed, first build.** The tested build is
+commit 1a3a69a. On the M4 Mac mini: a project saved with 0.1.0 opened with the same knobs, scale and notes;
+presets; Randomize Pitches (only the 16 step knobs moved); a new scale; Reset; Chance and Chance Seed; saving
+and reopening. On the Intel Mac: install, a preset and playing. 0.1.0 passed on both Macs on 2026-12-21.
 
 ## Install
 

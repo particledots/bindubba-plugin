@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 — not yet tested in Logic
+## 0.2.0 — tested in Logic 2026-12-22
 
 - 13 presets, on the panel and in Logic's preset menu. They leave Key, Scale, Lowest Note, Velocity and Start alone.
 - Randomize Pitches: new values for the 16 step knobs only.
@@ -10,6 +10,9 @@
   on 500 random projects saved by the 0.1.0 plugin, identical MIDI.
 - Panel: the two axis boxes are a little tighter, the grid sits a little higher, and Gates no longer has its own note
   (the knobs show the drum notes). Same window size.
+- Tested in Logic by Bryn on 2026-12-22, commit 1a3a69a, all passed in one round. M4 Mac mini: a 0.1.0 project
+  opening unchanged, presets, Randomize Pitches, a new scale, Reset, Chance and seed, saving and reopening.
+  Intel Mac: install, a preset and playing.
 
 ## 0.1.0 — first build (milestone 1 of 1)
 
