@@ -9,5 +9,6 @@
 - Notes with key, scale, range and inversion, or Gates (one drum note for each step); note length, velocity, same step.
 - Follow song or Restart. Incoming MIDI passes through.
 - The complete control list (54 controls). Panel as approved in GUI draft 1; Zoom 75 to 200 %.
-- Tested in Logic by Bryn on 2026-12-21, commit e2cd953, all passed in one round: install and panel; steps 1 to 16 with a
+- Tested in Logic by Bryn on 2026-12-21 on both Macs (M4 Mac mini and Intel), commit e2cd953, all passed in one round:
+  install and panel; steps 1 to 16 with a
   melody; the /3 and /7 jump example; starting from bar 3; Jump Now; Gates and stopping; saving and reopening a project.

@@ -10,7 +10,7 @@ logos. It was written from NLC's published build guide, BOM, schematic and circu
 For Bryn's own use. Built plugins are not distributed.
 
 Status: **version 0.1.0, milestone 1 of 1 (agreed 2026-12-21). Tested in Logic by Bryn on
-2026-12-21: all seven test steps passed, first build.**
+2026-12-21, on the M4 Mac mini and the Intel Mac: all passed, first build.**
 
 ## Install
 
